@@ -10,6 +10,16 @@ A browser game built with [three.js](https://threejs.org/) and [Vite](https://vi
 - **A / D** or **← / →**: turn
 - **P**: toggle test pins
 
+## Multiplayer
+
+Online play runs on [Playroom Kit](https://docs.joinplayroom.com), set up in [src/multiplayer.ts](src/multiplayer.ts). The game opens on Playroom's lobby, where each player picks a name, a colour and a face, and the host presses Launch. For now everyone joins room `AAAA` (`multiplayer.roomCode` in [src/config.ts](src/config.ts)). Rooms are independent, so several can run at once. A `#r=` room in the URL, which Playroom's invite links add, takes precedence over the code.
+
+Each client sends its position and heading 15 times a second and draws the other players slightly in the past (`interpolationDelay`), interpolating between the updates it receives.
+
+Set `multiplayer.gameId` to the game's ID from the [Playroom dev portal](https://dev.joinplayroom.com). Without one, Playroom still works but warns that it may limit daily players.
+
+To try it locally, open the dev server in two tabs. Playroom keeps each tab's player in session storage, so open a new tab rather than duplicating one.
+
 ## Development
 
 Requires Node.js 20.19+ or 22.12+.

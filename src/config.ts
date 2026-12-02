@@ -24,6 +24,34 @@ export const config = {
     turnLag: 6, // higher = camera swings behind the player faster
   },
 
+  // The on-screen thumbstick on touch screens, in CSS pixels.
+  joystick: {
+    radius: 60, // the base is twice this wide; the knob can travel this far from its center
+    deadZone: 0.15, // pushes smaller than this fraction of full count as zero
+  },
+
+  game: {
+    rounds: 5,
+    countdownSeconds: 3, // the 3-2-1 before each round
+    roundSeconds: 20, // time to run to the place
+    stopSeconds: 1.5, // how long "STOP!" stays up
+    revealSeconds: 8, // how long the results view stays up
+  },
+
+  multiplayer: {
+    // Everyone joins this Playroom room for now. Rooms are independent of
+    // each other, so other codes can run at the same time.
+    roomCode: 'AAAA',
+    // From https://dev.joinplayroom.com. Playroom works without one, but warns
+    // that it may limit daily players.
+    gameId: '',
+    sendRate: 15, // pose updates per second (Playroom suggests 10-20)
+    // Remote players are drawn this many seconds in the past, so the pose after
+    // the one they show has usually arrived and there is something to glide
+    // toward. Keep it above 1 / sendRate plus the network's jitter.
+    interpolationDelay: 0.12,
+  },
+
   // Width of the painted Earth texture in pixels (height is half).
   // Capped by what the GPU supports. 4096 is lighter but blurrier up close.
   textureWidth: 8192,

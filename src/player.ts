@@ -41,6 +41,16 @@ export class Player {
     this.animate(move !== 0, dt);
   }
 
+  // Puts the player at a pose that came from elsewhere, such as the network.
+  // `up` and `forward` must be unit vectors at right angles to each other.
+  setPose(up: THREE.Vector3, forward: THREE.Vector3, moving: boolean, dt: number) {
+    this.up.copy(up);
+    this.position.copy(up).multiplyScalar(config.globeRadius);
+    this.forward.copy(forward);
+    this.updateObject();
+    this.animate(moving, dt);
+  }
+
   // The model has no animations of its own, so it hops while moving and
   // finishes the hop it is in when it stops.
   private animate(moving: boolean, dt: number) {

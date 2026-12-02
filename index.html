@@ -6,22 +6,101 @@
     <title>Globe Runner</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>" />
     <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #a0dee9; }
+      body { font: 16px/1.4 system-ui, sans-serif; color: #fff; }
       canvas { display: block; }
-      #hud {
-        position: fixed; inset: 0; pointer-events: none;
-        font: 14px/1.5 system-ui, sans-serif; color: #fff;
-        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      [hidden] { display: none !important; }
+
+      /* Text drawn over the game; clicks pass through to nothing in particular. */
+      #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); }
+      #debug { position: absolute; top: 12px; left: 14px; font-size: 13px; opacity: 0.7; }
+      #status { position: absolute; top: 12px; right: 14px; text-align: right; }
+      #prompt { position: absolute; top: 40px; left: 0; right: 0; text-align: center; font-size: 34px; font-weight: 700; padding: 0 24px; }
+      #timer { position: absolute; top: 92px; left: 0; right: 0; text-align: center; font-size: 44px; font-weight: 800; }
+      #results { position: absolute; bottom: 48px; left: 0; right: 0; text-align: center; font-size: 22px; white-space: pre-line; }
+      #big { position: absolute; inset: 0; display: grid; place-items: center; font-size: 180px; font-weight: 900; }
+      #help { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 14px; opacity: 0.8; }
+      .touch-help, body.touch .keys-help { display: none; }
+      body.touch .touch-help { display: inline; }
+
+      /* Thumbstick for touch screens (see src/joystick.ts). The layer covers the
+         game and catches touches; the stick itself only shows on touch devices. */
+      #joystick {
+        position: fixed; inset: 0; touch-action: none;
+        user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
       }
-      #debug { position: absolute; top: 12px; left: 14px; white-space: pre; }
-      #help { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; opacity: 0.8; }
+      #joystick .base {
+        display: none; position: absolute; left: 28px; bottom: 44px;
+        width: calc(2 * var(--radius)); height: calc(2 * var(--radius)); border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.18) 72%, rgba(255, 255, 255, 0.06));
+        border: 2px solid rgba(255, 255, 255, 0.35);
+        box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.45), 0 4px 18px rgba(0, 0, 0, 0.3);
+        opacity: 0.6; transition: opacity 0.15s; pointer-events: none;
+      }
+      body.touch #joystick .base { display: block; }
+      #joystick.active .base { opacity: 1; }
+      #joystick .knob {
+        position: absolute; inset: 0; margin: auto;
+        width: calc(0.95 * var(--radius)); height: calc(0.95 * var(--radius)); border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #fff, #ffb8ba 12%, #ff5a5f 45%, #b3262b 85%, #7a1519);
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5), inset 0 -4px 8px rgba(0, 0, 0, 0.3);
+        transition: transform 0.12s ease-out;
+      }
+      #joystick.active .knob { transition: none; }
+
+      button, input { font: inherit; padding: 10px 18px; border-radius: 10px; border: 0; }
+      button { background: #ff5a5f; color: #fff; font-weight: 700; cursor: pointer; }
+      button:hover { filter: brightness(1.1); }
+      #ready { position: fixed; bottom: 56px; left: 50%; transform: translateX(-50%); font-size: 20px; }
+      #ready.on { background: #3bb273; }
+      body.touch #ready { left: auto; right: 28px; bottom: 80px; transform: none; } /* clear of the thumbstick */
+
+      .panel {
+        position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        background: rgba(11, 16, 38, 0.88); border-radius: 16px; padding: 28px 36px;
+        display: flex; flex-direction: column; gap: 14px; align-items: stretch; text-align: center; min-width: 300px;
+      }
+      .panel h1 { margin: 0 0 6px; font-size: 30px; }
+      .panel .row { display: flex; gap: 8px; }
+      .panel input { flex: 1; min-width: 0; text-transform: uppercase; text-align: center; }
+      table { border-collapse: collapse; width: 100%; font-size: 18px; }
+      td { padding: 6px 10px; text-align: left; }
+      td:last-child { text-align: right; }
     </style>
   </head>
   <body>
+    <div id="joystick"><div class="base"><div class="knob"></div></div></div>
+
     <div id="hud">
       <div id="debug"></div>
-      <div id="help">W / S or ↑ / ↓ run &nbsp;·&nbsp; A / D or ← / → turn &nbsp;·&nbsp; P toggle test pins</div>
+      <div id="status"></div>
+      <div id="prompt"></div>
+      <div id="timer"></div>
+      <div id="results"></div>
+      <div id="big"></div>
+      <div id="help">
+        <span class="keys-help">W / S or ↑ / ↓ run &nbsp;·&nbsp; A / D or ← / → turn</span>
+        <span class="touch-help">Drag anywhere to run and turn</span>
+      </div>
     </div>
+
+    <button id="ready" hidden>Ready</button>
+
+    <div id="menu" class="panel">
+      <h1>Globe Runner</h1>
+      <button id="start-lobby">Start New Lobby</button>
+      <form id="join-form" class="row">
+        <input id="join-code" placeholder="Code" maxlength="6" autocomplete="off" />
+        <button>Join Lobby</button>
+      </form>
+    </div>
+
+    <div id="leaderboard" class="panel" hidden>
+      <h1>Leaderboard</h1>
+      <table id="leaderboard-rows"></table>
+      <button id="play-again">Play again</button>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

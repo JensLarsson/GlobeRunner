@@ -12,7 +12,8 @@ export const FACES = [
   'af7-confused', 'af8-bored', 'af9-silly', 'af10-sage', 'af11-baby', 'af12-maroon',
 ];
 
-export const randomFace = () => Math.floor(Math.random() * FACES.length);
+// URL of a face image, relative to the page. `face` is an index into FACES.
+export const faceUrl = (face: number) => `models/avatar/faces/${FACES[face]}.png`;
 
 let model: THREE.Object3D;
 let modelHeight = 1;
@@ -27,7 +28,7 @@ export async function loadAvatarModel() {
 function faceTexture(face: number): THREE.Texture {
   let texture = faceTextures.get(face);
   if (!texture) {
-    texture = new THREE.TextureLoader().load(`models/avatar/faces/${FACES[face]}.png`);
+    texture = new THREE.TextureLoader().load(faceUrl(face));
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.flipY = false; // glTF models expect unflipped textures
     faceTextures.set(face, texture);
@@ -40,16 +41,32 @@ function faceTexture(face: number): THREE.Texture {
 export function createAvatar(color: THREE.ColorRepresentation, face: number): THREE.Object3D {
   const avatar = model.clone();
   avatar.scale.setScalar(config.playerHeight / modelHeight);
+  // Clones share the model's materials; give this one its own to colour.
+  avatar.traverse((node) => {
+    if (node instanceof THREE.Mesh) node.material = node.material.clone();
+  });
+  styleAvatar(avatar, color, face);
+  return avatar;
+}
+
+// Changes the body colour and face of an avatar made by createAvatar.
+export function styleAvatar(avatar: THREE.Object3D, color: THREE.ColorRepresentation, face: number) {
   avatar.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    const material: THREE.MeshStandardMaterial = node.material.clone();
+    const material: THREE.MeshStandardMaterial = node.material;
     if (material.name === 'm_head_new') {
       material.color.set(0xffffff);
       material.map = faceTexture(face);
     } else {
       material.color.set(color);
     }
-    node.material = material;
   });
-  return avatar;
+}
+
+// Frees what createAvatar made for this avatar. The geometry and the face
+// textures are shared with other avatars, so they stay.
+export function disposeAvatar(avatar: THREE.Object3D) {
+  avatar.traverse((node) => {
+    if (node instanceof THREE.Mesh) node.material.dispose();
+  });
 }
