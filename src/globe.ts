@@ -244,13 +244,18 @@ function createGlobeMaterial(texture: THREE.Texture): THREE.ShaderMaterial {
   });
 }
 
-export async function createGlobe(renderer: THREE.WebGLRenderer): Promise<THREE.Mesh> {
+// Returns the globe and the flat map it is wrapped in (the mini-map draws from it).
+export async function createGlobe(
+  renderer: THREE.WebGLRenderer,
+): Promise<{ globe: THREE.Mesh; map: HTMLCanvasElement }> {
   const world: World = await (await fetch('data/world.json')).json();
   const width = Math.min(config.textureWidth, renderer.capabilities.maxTextureSize);
 
-  const texture = new THREE.CanvasTexture(paintEarth(world, width));
+  const map = paintEarth(world, width);
+  const texture = new THREE.CanvasTexture(map);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
-  return new THREE.Mesh(new THREE.SphereGeometry(config.globeRadius, 128, 64), createGlobeMaterial(texture));
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(config.globeRadius, 128, 64), createGlobeMaterial(texture));
+  return { globe, map };
 }

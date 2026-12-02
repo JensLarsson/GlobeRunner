@@ -1,15 +1,14 @@
 import * as THREE from 'three';
-import { insertCoin, myPlayer, onPlayerJoin, type PlayerState } from 'playroomkit';
-import { FACES, createAvatar, disposeAvatar, faceUrl, styleAvatar } from './avatar';
+import { getParticipants, insertCoin, myPlayer, onPlayerJoin, type PlayerState } from 'playroomkit';
+import { FACES, createAvatar, disposeAvatar, styleAvatar } from './avatar';
 import { config } from './config';
-import { createLabel } from './label';
 import { Player } from './player';
 
 // Online play through Playroom Kit (https://docs.joinplayroom.com).
 //
-// Joining: Playroom's own lobby screen comes first. There each player picks a
-// name, a colour and a face (the avatar faces are offered as Playroom's
-// avatars), and the host presses Launch.
+// Joining: the game has its own start screen, so Playroom's lobby is skipped
+// and players go straight into the room with the given code. Each player
+// gives themselves a name, a colour and a face (their "profile") on the way in.
 //
 // Moving: every client sends its own pose `sendRate` times a second and draws
 // everyone else `interpolationDelay` in the past, gliding between the two poses
@@ -34,34 +33,65 @@ const RESYNC_MS = 1000;
 // How fast the clock offset estimate may grow (ms per ms) when latency rises.
 const OFFSET_CREEP = 0.01;
 
-const LABEL_SIZE = 0.035; // fraction of the screen height
-const LABEL_HEIGHT = config.playerHeight + 0.6; // above the feet
+// Player state key for the profile.
+const PROFILE = 'profile';
 
-// Shows Playroom's lobby for room `code` and resolves with this player's
-// profile once the game is launched. Call it once per page load.
+const NAMES = ['Mo', 'Lina', 'Theo', 'Ada', 'Kai', 'Noor', 'Juno', 'Sam', 'Ravi', 'Elsa', 'Otto', 'Mika'];
+
+// Joins the Playroom room `code` (creating it if nobody is there yet) and
+// resolves with this player's new profile. Call it once per page load.
 //
-// A `#r=` room in the page URL (Playroom adds one for invite links) takes
-// precedence over `code`.
+// Playroom reads the room from a `#r=` in the page URL first (it writes one
+// after joining), so that is cleared to let `code` decide.
 export async function joinRoom(code: string): Promise<Profile> {
+  history.replaceState(null, '', location.pathname + location.search);
   await insertCoin({
     gameId: config.multiplayer.gameId || undefined,
     roomCode: code,
-    avatars: FACES.map((_, face) => faceUrl(face)),
+    skipLobby: true,
   });
-  return profileOf(myPlayer());
+
+  // Pick a name and a colour nobody in the room has yet, where possible.
+  const me = myPlayer();
+  const others = Object.values(getParticipants())
+    .filter((p) => p.id !== me.id)
+    .map((p) => profileOf(p));
+  const free = <T>(all: T[], taken: T[]) => {
+    const left = all.filter((item) => !taken.includes(item));
+    const from = left.length > 0 ? left : all;
+    return from[Math.floor(Math.random() * from.length)];
+  };
+  const profile: Profile = {
+    name: free(NAMES, others.map((o) => o.name)),
+    color: free(config.playerColors, others.map((o) => o.color)),
+    face: Math.floor(Math.random() * FACES.length),
+  };
+  me.setState(PROFILE, profile, true);
+  return profile;
 }
 
-// The name, colour and face picked in Playroom's lobby. Until a remote player's
-// profile reaches us it is blank, so the face falls back to one derived from
-// the player's id, which every client agrees on.
+// A player's profile. Until a remote player's profile reaches us (or if what
+// they sent is malformed), fall back to one derived from their id, which every
+// client agrees on.
 function profileOf(state: PlayerState): Profile {
-  const { name, color, avatarIndex } = state.getProfile();
+  const sent: Partial<Profile> = state.getState(PROFILE) ?? {};
   const hash = [...state.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0);
+  const { name, color, face } = sent;
   return {
-    name: name || 'Player',
-    color: color?.hex ?? 0xffffff,
-    face: avatarIndex >= 0 ? avatarIndex : hash % FACES.length,
+    name: typeof name === 'string' && name ? name.slice(0, 16) : 'Runner',
+    color: Number.isInteger(color) ? color! & 0xffffff : config.playerColors[hash % config.playerColors.length],
+    face: Number.isInteger(face) && FACES[face!] ? face! : hash % FACES.length,
   };
+}
+
+// Someone in the room, as the rest of the game sees them.
+export interface Runner {
+  id: string;
+  isMe: boolean;
+  profile: Profile;
+  player: Player;
+  state: PlayerState; // their Playroom player state
+  visible: boolean; // false for a remote player whose first pose has not arrived yet
 }
 
 const round = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -75,6 +105,7 @@ export class Multiplayer {
   constructor(
     scene: THREE.Scene,
     private local: Player,
+    private profile: Profile,
   ) {
     const myId = myPlayer().id;
     // Also called for the players who were already in the room.
@@ -105,6 +136,23 @@ export class Multiplayer {
 
     for (const remote of this.remotes.values()) remote.update(now, dt);
   }
+
+  // Everyone in the room: this player first, then the others in a stable order.
+  runners(): Runner[] {
+    const me = myPlayer();
+    const mine: Runner = { id: me.id, isMe: true, profile: this.profile, player: this.local, state: me, visible: true };
+    const others = [...this.remotes.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([id, remote]) => ({
+        id,
+        isMe: false,
+        profile: remote.profile,
+        player: remote.player,
+        state: remote.state,
+        visible: remote.player.object.visible,
+      }));
+    return [mine, ...others];
+  }
 }
 
 interface Snapshot {
@@ -119,8 +167,8 @@ const forward = new THREE.Vector3();
 // Another player in the room, drawn from the poses they send.
 class RemotePlayer {
   readonly player: Player;
+  profile: Profile;
   private avatar: THREE.Object3D;
-  private label?: THREE.Sprite;
   private profileKey = '';
 
   private snapshots: Snapshot[] = []; // oldest first
@@ -128,9 +176,9 @@ class RemotePlayer {
   private clockOffset = NaN; // our clock minus theirs (ms), including the quickest recent delivery
   private lastReceived = 0; // our clock when the newest snapshot arrived
 
-  constructor(private state: PlayerState) {
-    const { color, face } = profileOf(state);
-    this.avatar = createAvatar(color, face);
+  constructor(readonly state: PlayerState) {
+    this.profile = profileOf(state);
+    this.avatar = createAvatar(this.profile.color, this.profile.face);
     this.player = new Player(this.avatar, 0, 0);
     this.player.object.visible = false; // until their first pose arrives
     this.refreshProfile();
@@ -143,30 +191,17 @@ class RemotePlayer {
   }
 
   dispose() {
-    this.disposeLabel();
     disposeAvatar(this.avatar);
   }
 
   // The profile can arrive after the player does, so look for changes each frame.
   private refreshProfile() {
-    const { name, color, face } = profileOf(this.state);
-    const key = `${name}|${color}|${face}`;
+    const profile = profileOf(this.state);
+    const key = `${profile.name}|${profile.color}|${profile.face}`;
     if (key === this.profileKey) return;
     this.profileKey = key;
-
-    styleAvatar(this.avatar, color, face);
-    this.disposeLabel();
-    this.label = createLabel(name, LABEL_SIZE, `#${new THREE.Color(color).getHexString()}`);
-    this.label.material.depthTest = true; // so the globe hides players beyond the horizon
-    this.label.position.y = LABEL_HEIGHT;
-    this.player.object.add(this.label);
-  }
-
-  private disposeLabel() {
-    if (!this.label) return;
-    this.label.removeFromParent();
-    this.label.material.map?.dispose();
-    this.label.material.dispose();
+    this.profile = profile;
+    styleAvatar(this.avatar, profile.color, profile.face);
   }
 
   private receive(now: number) {

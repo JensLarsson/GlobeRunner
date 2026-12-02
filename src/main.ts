@@ -2,14 +2,15 @@ import * as THREE from 'three';
 import { createAvatar, loadAvatarModel } from './avatar';
 import { config } from './config';
 import { updateFollowCamera } from './followCamera';
-import { Game, type Contestant } from './game';
-import { headingDeg, vector3ToLatLon } from './geo';
+import { Game } from './game';
 import { createGlobe } from './globe';
 import { input } from './input';
 import { joystick } from './joystick';
 import { Multiplayer, joinRoom } from './multiplayer';
 import { Player } from './player';
 import { createSky } from './sky';
+import './style.css';
+import * as ui from './ui';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -25,38 +26,83 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 scene.add(sun);
 
 scene.add(createSky());
-// Playroom's lobby is up while the globe loads; this goes on once the host launches.
-const [globe, , profile] = await Promise.all([
-  createGlobe(renderer),
-  loadAvatarModel(),
-  joinRoom(config.multiplayer.roomCode),
-]);
+const [{ globe, map }] = await Promise.all([createGlobe(renderer), loadAvatarModel()]);
 scene.add(globe);
 
-// The local player: starts in central Europe, facing north, in the colour and
-// with the face picked in the lobby. Starts are scattered a few degrees so
-// players don't all stand inside each other.
-const color = profile.color;
-const player = new Player(
-  createAvatar(color, profile.face),
-  48 + (Math.random() - 0.5) * 6,
-  8 + (Math.random() - 0.5) * 8,
-);
-scene.add(player.object);
-const multiplayer = new Multiplayer(scene, player);
+// ---- Camera framing ----
 
-const me: Contestant = { name: 'You', color, player, ready: false, totalKm: 0 };
-const game = new Game(scene, camera, [me], me);
+// Pixels at the bottom of the screen hidden by a sheet. The camera treats the
+// area above them as its whole view, so the scene is centred in what is visible.
+let inset = 0;
+
+function frameCamera() {
+  const width = window.innerWidth;
+  const height = window.innerHeight - inset;
+  camera.aspect = width / height;
+  if (inset > 0) camera.setViewOffset(width, height, 0, 0, width, window.innerHeight);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+
+function setInset(pixels: number) {
+  if (pixels === inset) return;
+  inset = pixels;
+  frameCamera();
+}
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  frameCamera();
 }
 window.addEventListener('resize', resize);
 resize();
 
-const debug = document.getElementById('debug')!;
+// ---- Start screen: start a lobby, or join one with a code ----
+
+// Set once the player is in a lobby.
+let session: { player: Player; multiplayer: Multiplayer; game: Game } | undefined;
+let joining = false;
+
+async function enterLobby(code: string) {
+  if (joining) return;
+  joining = true;
+  ui.showStartMessage(`Joining lobby ${code}…`);
+  try {
+    const profile = await joinRoom(code);
+    // Everyone lands near the same spot, scattered so they don't stand inside each other.
+    const player = new Player(
+      createAvatar(profile.color, profile.face),
+      config.spawn.lat + (Math.random() - 0.5) * 6,
+      config.spawn.lon + (Math.random() - 0.5) * 8,
+    );
+    scene.add(player.object);
+    const multiplayer = new Multiplayer(scene, player, profile);
+    session = { player, multiplayer, game: new Game(scene, camera, multiplayer, map) };
+  } catch (error) {
+    console.error(error);
+    joining = false;
+    ui.showStartMessage('Could not join. Check your connection and try again.', true);
+  }
+}
+
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0 or 1, which look alike
+ui.$('start-lobby').addEventListener('click', () => {
+  enterLobby(Array.from({ length: 4 }, () => CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]).join(''));
+});
+ui.$('join-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const code = ui.$<HTMLInputElement>('join-code').value.trim().toUpperCase();
+  if (/^[A-Z0-9]{4}$/.test(code)) enterLobby(code);
+  else ui.showStartMessage('A lobby code is 4 letters or numbers.', true);
+});
+
+ui.showScreen('start');
+// An invite link carries the lobby in the form Playroom uses: #r=R<code>.
+const invited = /[#&]r=R(\w+)/.exec(location.hash)?.[1];
+if (invited) enterLobby(invited.toUpperCase());
+
+// ---- Every frame ----
+
 const timer = new THREE.Timer();
 timer.connect(document); // pauses the timer while the tab is hidden
 
@@ -64,24 +110,27 @@ renderer.setAnimationLoop((time) => {
   timer.update(time);
   const dt = Math.min(timer.getDelta(), 0.1); // never simulate more than 100 ms in one step
 
-  const canMove = game.playersCanMove;
-  joystick.setVisible(canMove);
-  player.step(canMove ? input.move : 0, canMove ? input.turn : 0, dt);
-  multiplayer.update(dt);
+  if (session) {
+    const { player, multiplayer, game } = session;
+    const canMove = game.playersCanMove;
+    joystick.setVisible(canMove);
+    player.step(canMove ? input.move : 0, canMove ? input.turn : 0, dt);
+    multiplayer.update(dt);
 
-  const gameHasCamera = game.update(dt);
-  if (!gameHasCamera) updateFollowCamera(camera, player, dt);
+    updateFollowCamera(camera, player, dt);
+    camera.updateMatrixWorld();
+    game.update(dt); // takes over the camera for the distances view
+    setInset(game.cameraInset);
+  } else {
+    // Start screen: the globe turning slowly above the sheet.
+    joystick.setVisible(false);
+    const angle = time * 0.00012;
+    camera.position.set(Math.cos(angle), 0.45, Math.sin(angle)).setLength(config.globeRadius * 3.6);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, 0);
+    setInset(ui.sheetHeight('start'));
+  }
+
   sun.position.copy(camera.position);
-  updateDebugText();
-
   renderer.render(scene, camera);
 });
-
-function updateDebugText() {
-  const here = vector3ToLatLon(player.position);
-  const lat = `${Math.abs(here.lat).toFixed(1)}°${here.lat >= 0 ? 'N' : 'S'}`;
-  const lon = `${Math.abs(here.lon).toFixed(1)}°${here.lon >= 0 ? 'E' : 'W'}`;
-  const heading = headingDeg(player.up, player.forward);
-  const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(heading / 45) % 8];
-  debug.textContent = `${lat}  ${lon}   heading ${compass} (${heading.toFixed(0)}°)`;
-}

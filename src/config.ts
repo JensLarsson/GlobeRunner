@@ -2,7 +2,7 @@
 // the player is about 1.5 units tall.
 
 const GLOBE_RADIUS = 25;
-const LAP_SECONDS = 60; // time to run once around the globe
+const LAP_SECONDS = 30 / 0.9; // time to run once around the globe
 
 export const config = {
   globeRadius: GLOBE_RADIUS,
@@ -30,18 +30,23 @@ export const config = {
     deadZone: 0.15, // pushes smaller than this fraction of full count as zero
   },
 
+  // Where a new lobby lands: central Sweden, as in the mockups. Players are
+  // scattered a few degrees around it so they don't stand inside each other.
+  spawn: { lat: 59.3, lon: 15.2 },
+
   game: {
-    rounds: 5,
+    rounds: 5, // the start screen's text in index.html mentions rounds and seconds
     countdownSeconds: 3, // the 3-2-1 before each round
     roundSeconds: 20, // time to run to the place
-    stopSeconds: 1.5, // how long "STOP!" stays up
-    revealSeconds: 8, // how long the results view stays up
+    promptSeconds: 3, // how long the big "Go to" card stays up before it shrinks
+    stopSeconds: 2, // how long "STOP!" stays up
+    revealSeconds: 8, // how long the distances view stays up
   },
 
+  // Body colours handed out to players as they join (Readyset palette).
+  playerColors: [0xf25d82, 0xfca432, 0x00c998, 0xdd77e2, 0x5034c1, 0x198193, 0xf6be61, 0xc64f4f],
+
   multiplayer: {
-    // Everyone joins this Playroom room for now. Rooms are independent of
-    // each other, so other codes can run at the same time.
-    roomCode: 'AAAA',
     // From https://dev.joinplayroom.com. Playroom works without one, but warns
     // that it may limit daily players.
     gameId: '',
