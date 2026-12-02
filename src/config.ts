@@ -13,6 +13,8 @@ export const config = {
   turnSpeed: 2.2, // radians per second
 
   playerHeight: 1.5,
+  hopHeight: 0.2, // the avatar hops while it moves
+  hopsPerSecond: 3,
 
   camera: {
     distance: 7, // how far behind the player

@@ -13,27 +13,14 @@ export class Player {
   readonly position = new THREE.Vector3();
   readonly up = new THREE.Vector3();
   readonly forward = new THREE.Vector3();
+  private hop = 0; // phase of the current hop, 0..π
 
-  constructor(color: THREE.ColorRepresentation, lat: number, lon: number) {
+  // `model` should have its feet at its origin and face +Z (see createAvatar).
+  constructor(private model: THREE.Object3D, lat: number, lon: number) {
     latLonToVector3(lat, lon, config.globeRadius, this.position);
     this.up.copy(this.position).normalize();
     northAt(this.up, this.forward);
-
-    // Placeholder body: a capsule with its feet at the origin and a visor on
-    // the front (+Z) so the facing direction is visible.
-    const h = config.playerHeight;
-    const r = h * 0.28;
-    const body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(r, h - 2 * r, 6, 16),
-      new THREE.MeshLambertMaterial({ color }),
-    );
-    body.position.y = h / 2;
-    const visor = new THREE.Mesh(
-      new THREE.BoxGeometry(r * 1.2, r * 0.45, r * 0.5),
-      new THREE.MeshLambertMaterial({ color: 0x1a1a2e }),
-    );
-    visor.position.set(0, h * 0.72, r * 0.85);
-    this.object.add(body, visor);
+    this.object.add(model);
     this.updateObject();
   }
 
@@ -51,9 +38,20 @@ export class Player {
     this.forward.addScaledVector(this.up, -this.forward.dot(this.up)).normalize();
 
     this.updateObject();
+    this.animate(move !== 0, dt);
   }
 
-  // Place the mesh: local +Y along the surface normal, local +Z along `forward`.
+  // The model has no animations of its own, so it hops while moving and
+  // finishes the hop it is in when it stops.
+  private animate(moving: boolean, dt: number) {
+    if (moving || this.hop > 0) {
+      this.hop += Math.PI * config.hopsPerSecond * dt;
+      if (this.hop >= Math.PI) this.hop = moving ? this.hop - Math.PI : 0;
+    }
+    this.model.position.y = Math.sin(this.hop) * config.hopHeight;
+  }
+
+  // Place the object: local +Y along the surface normal, local +Z along `forward`.
   private updateObject() {
     side.crossVectors(this.up, this.forward);
     basis.makeBasis(side, this.up, this.forward);

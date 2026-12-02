@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createAvatar, loadAvatarModel, randomFace } from './avatar';
 import { config } from './config';
 import { updateFollowCamera } from './followCamera';
 import { headingDeg, vector3ToLatLon } from './geo';
@@ -22,9 +23,11 @@ const sun = new THREE.DirectionalLight(0xffffff, 2.2);
 scene.add(sun);
 
 scene.add(createStars());
-scene.add(await createGlobe(renderer));
+const [globe] = await Promise.all([createGlobe(renderer), loadAvatarModel()]);
+scene.add(globe);
 
-const player = new Player(0xff5a5f, 48, 8); // start in central Europe, facing north
+// Start in central Europe, facing north, with a random face.
+const player = new Player(createAvatar(0xff5a5f, randomFace()), 48, 8);
 scene.add(player.object);
 
 const testPins = createTestPins();
