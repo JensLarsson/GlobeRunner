@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Globe Runner</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>" />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; }
+      canvas { display: block; }
+      #hud {
+        position: fixed; inset: 0; pointer-events: none;
+        font: 14px/1.5 system-ui, sans-serif; color: #fff;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      }
+      #debug { position: absolute; top: 12px; left: 14px; white-space: pre; }
+      #help { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; opacity: 0.8; }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <div id="debug"></div>
+      <div id="help">W / S or ↑ / ↓ run &nbsp;·&nbsp; A / D or ← / → turn &nbsp;·&nbsp; P toggle test pins</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

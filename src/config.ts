@@ -1,0 +1,28 @@
+// All the numbers worth tuning live here. Distances are in world units;
+// the player is about 1.5 units tall.
+
+const GLOBE_RADIUS = 25;
+const LAP_SECONDS = 60; // time to run once around the globe
+
+export const config = {
+  globeRadius: GLOBE_RADIUS,
+
+  // Units per second. Derived from the lap time so it follows the radius;
+  // replace with a plain number if you would rather set it directly.
+  runSpeed: (2 * Math.PI * GLOBE_RADIUS) / LAP_SECONDS,
+  turnSpeed: 2.2, // radians per second
+
+  playerHeight: 1.5,
+
+  camera: {
+    distance: 7, // how far behind the player
+    height: 4.5, // how far above the surface
+    lookAhead: 4, // aim this far in front of the player
+    fov: 55,
+    turnLag: 6, // higher = camera swings behind the player faster
+  },
+
+  // Width of the painted Earth texture in pixels (height is half).
+  // Capped by what the GPU supports. 4096 is lighter but blurrier up close.
+  textureWidth: 8192,
+};
