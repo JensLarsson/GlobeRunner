@@ -29,17 +29,18 @@ export class Marker {
     this.el.innerHTML = html;
   }
 
-  // Moves the marker over `point` (world space), and hides it while the
-  // point is behind the camera or the globe is in the way. The camera's
-  // world matrix must be up to date.
-  place(point: THREE.Vector3, camera: THREE.Camera) {
+  // Moves the marker over `point` (world space). While the globe is in the
+  // way the marker is hidden, or with `fadeBehind` shown faded instead. The
+  // camera's world matrix must be up to date.
+  place(point: THREE.Vector3, camera: THREE.Camera, fadeBehind = false) {
     // The closest the line of sight comes to the globe's centre.
     toPoint.subVectors(point, camera.position);
     const t = THREE.MathUtils.clamp(-camera.position.dot(toPoint) / toPoint.lengthSq(), 0, 1);
     const blocked = nearest.copy(camera.position).addScaledVector(toPoint, t).length() < config.globeRadius * 0.99;
 
     onScreen.copy(point).project(camera);
-    this.el.hidden = blocked || onScreen.z > 1;
+    this.el.hidden = (blocked && !fadeBehind) || onScreen.z > 1;
+    this.el.classList.toggle('behind', blocked);
     if (this.el.hidden) return;
     const x = ((onScreen.x + 1) / 2) * window.innerWidth;
     const y = ((1 - onScreen.y) / 2) * window.innerHeight;

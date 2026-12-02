@@ -47,9 +47,11 @@ export class Reveal {
     const runnerDirs = entries.map((e) => latLonToVector3(e.lat, e.lon));
     const dirs = [targetDir, ...runnerDirs];
 
-    // Camera: look at the globe from above the middle of all the points, far
-    // enough out that the farthest one is this side of the horizon and in frame.
-    const center = dirs.reduce((sum, d) => sum.add(d), new THREE.Vector3());
+    // Camera: look at the globe from above the point half-way between the
+    // target and the middle of the runners, far enough out that the farthest
+    // point is this side of the horizon and in frame. (Points too far apart
+    // for that end up behind the globe; their markers are shown faded.)
+    const center = runnerDirs.reduce((sum, d) => sum.add(d), new THREE.Vector3()).normalize().add(targetDir);
     if (center.length() < 0.01) center.copy(targetDir);
     center.normalize();
     const spread = Math.max(...dirs.map((d) => d.angleTo(center)));
@@ -119,7 +121,7 @@ export class Reveal {
       .multiplyScalar(THREE.MathUtils.lerp(this.startDistance, this.endDistance, this.progress));
     camera.quaternion.slerpQuaternions(this.startRotation, this.endRotation, this.progress);
     camera.updateMatrixWorld();
-    for (const { marker, point } of this.markers) marker.place(point, camera);
+    for (const { marker, point } of this.markers) marker.place(point, camera, true);
   }
 
   // Real-world metres per screen pixel at the middle of the view, for the map

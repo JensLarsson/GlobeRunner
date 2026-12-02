@@ -177,6 +177,7 @@ h1, h2 { font-family: var(--font-display); font-weight: 500; }
 
 .marker { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .marker > * { position: absolute; transform: translate(-50%, -100%); }
+.marker.behind { opacity: 0.6; } /* on the far side of the globe */
 .marker.centered > * { transform: translate(-50%, -20px); } /* the face's middle sits on the point */
 
 .tag span { display: flex; align-items: center; gap: 4px; background: #fff; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-soft); }
@@ -187,9 +188,9 @@ h1, h2 { font-family: var(--font-display); font-weight: 500; }
 
 .distance > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .distance .face { width: 40px; height: 40px; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.25)); }
-.distance span { background: #fff; border-radius: 999px; padding: 3px 10px; font-family: var(--font-display); font-weight: 500; font-size: 13px; line-height: 1.5; white-space: nowrap; }
+.distance span:not(.face) { background: #fff; border-radius: 999px; padding: 3px 10px; font-family: var(--font-display); font-weight: 500; font-size: 13px; line-height: 1.5; white-space: nowrap; }
 .distance.me .face { width: 48px; height: 48px; }
-.distance.me span { background: var(--orange); font-size: 14px; }
+.distance.me span:not(.face) { background: var(--orange); font-size: 14px; }
 .distance.me > div { transform: translate(-50%, -24px); }
 
 /* ---- Thumbstick for touch screens (src/joystick.ts) ---- */

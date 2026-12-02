@@ -122,12 +122,12 @@ renderer.setAnimationLoop((time) => {
     game.update(dt); // takes over the camera for the distances view
     setInset(game.cameraInset);
   } else {
-    // Start screen: the globe turning slowly above the sheet.
+    // Start screen: the globe turning slowly between the title and the sheet.
     joystick.setVisible(false);
     const angle = time * 0.00012;
-    camera.position.set(Math.cos(angle), 0.45, Math.sin(angle)).setLength(config.globeRadius * 3.6);
+    camera.position.set(Math.cos(angle), 0.45, Math.sin(angle)).setLength(config.globeRadius * 3.8);
     camera.up.set(0, 1, 0);
-    camera.lookAt(0, 0, 0);
+    camera.lookAt(0, config.globeRadius * 0.45, 0); // aim above the globe, so it sits below the title
     setInset(ui.sheetHeight('start'));
   }
 

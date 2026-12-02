@@ -7,9 +7,10 @@ import { hazeShader, hazeUniforms } from './sky';
 // wrapped around a sphere. To use an image instead, load it with TextureLoader
 // in createGlobe; any equirectangular map lines up the same way.
 //
-// The look is soft and toy-like: one green for all land with a darker edge
-// along the coast, and water that is light near the shore and deeper teal in
-// open ocean. No borders or grid.
+// The look is soft and toy-like: land in a few close greens (neighbouring
+// countries never share one) with thin darker borders between countries and
+// a darker edge along the coast, and water that is light near the shore and
+// deeper teal in open ocean. No grid.
 
 type Ring = number[]; // flat [lon, lat, lon, lat, ...]
 type Polygon = Ring[]; // outer ring followed by holes
@@ -20,9 +21,15 @@ interface World {
 
 const DEEP_WATER = '#4aaac3';
 const SHALLOW_WATER = '#6ccdd8';
-const LAND = '#74d3a1';
+// One per value of a country's colour index c (1-7), a little lighter or
+// darker than each other, so neighbours stand apart without looking busy.
+const LAND = ['#74d3a1', '#6ccb98', '#7cd9a8', '#68c593', '#78d6a4', '#70cf9c', '#80dcab'];
 const ICE = '#e3f5ee';
 const COAST = '#56bf8c';
+const BORDER = '#4a8c6c';
+const BORDER_WIDTH = 0.06; // degrees; about 1.4 px of an 8192-wide map
+
+type Point = [number, number];
 
 // How far the light shallows reach out from the coast, in pixels of a
 // 1024-wide map (about 0.35° each). Bigger = wider, softer shallows.
@@ -42,6 +49,37 @@ function traceRing(ctx: CanvasRenderingContext2D, ring: Ring, skipSeam: boolean)
 
 function tracePolygons(ctx: CanvasRenderingContext2D, polys: Polygon[], skipSeam = false) {
   for (const poly of polys) for (const ring of poly) traceRing(ctx, ring, skipSeam);
+}
+
+// Adds the borders between countries to the current path: the edges that
+// two countries share (the outlines meet point for point), leaving out the
+// coastlines. Runs of shared edges are joined into lines so corners are smooth.
+function traceBorders(ctx: CanvasRenderingContext2D, world: World) {
+  const key = (a: Point, b: Point) => (a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? `${a}|${b}` : `${b}|${a}`);
+  const edges = (visit: (a: Point, b: Point, country: number) => void) =>
+    world.countries.forEach((country, i) => {
+      for (const poly of country.polys)
+        for (const ring of poly)
+          for (let j = 2; j < ring.length; j += 2) visit([ring[j - 2], ring[j - 1]], [ring[j], ring[j + 1]], i);
+    });
+
+  const owner = new Map<string, number>(); // edge -> first country seen with it
+  const shared = new Set<string>();
+  edges((a, b, country) => {
+    const k = key(a, b);
+    const first = owner.get(k);
+    if (first === undefined) owner.set(k, country);
+    else if (first !== country) shared.add(k);
+  });
+
+  let last: Point | null = null; // where the current line ends
+  edges((a, b) => {
+    const k = key(a, b);
+    if (!shared.delete(k)) return; // not a border, or drawn already
+    if (!last || last[0] !== a[0] || last[1] !== a[1]) ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    last = b;
+  });
 }
 
 // Makes ctx draw in degrees: x = lon (-180..180), y = lat (90 at the top).
@@ -154,12 +192,25 @@ function paintEarth(world: World, width: number): HTMLCanvasElement {
   // anti-aliasing leaves between neighbouring countries.
   ctx.lineWidth = 0.05;
   for (const country of world.countries) {
-    ctx.fillStyle = ctx.strokeStyle = country.c === 0 ? ICE : LAND;
+    ctx.fillStyle = ctx.strokeStyle = country.c === 0 ? ICE : LAND[(country.c - 1) % LAND.length];
     ctx.beginPath();
     tracePolygons(ctx, country.polys);
     ctx.fill('evenodd');
     ctx.stroke();
   }
+
+  // Borders between countries: a faint wide line under a thin one, so they
+  // read clearly up close without looking hard-edged.
+  ctx.strokeStyle = BORDER;
+  ctx.beginPath();
+  traceBorders(ctx, world);
+  ctx.globalAlpha = 0.25;
+  ctx.lineWidth = BORDER_WIDTH * 2;
+  ctx.stroke();
+  ctx.globalAlpha = 0.85;
+  ctx.lineWidth = BORDER_WIDTH;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 
   // Lakes: the same water, with a thin coast edge.
   ctx.save();

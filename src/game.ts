@@ -107,10 +107,15 @@ export class Game {
     return this.phase === 'lobby' || this.phase === 'running';
   }
 
-  // How many pixels at the bottom of the screen the camera should keep clear,
-  // because the distances sheet covers them.
+  // How many pixels at the bottom of the screen the camera should treat as
+  // not there, because a sheet covers them.
   get cameraInset(): number {
-    return this.reveal ? this.reveal.progress * this.revealInset : 0;
+    if (this.reveal) return this.reveal.progress * this.revealInset;
+    if (this.phase !== 'lobby') return 0;
+    // In the lobby, just enough that the sheet doesn't hide the player, whose
+    // feet are about 70% of the way down the camera's view.
+    const clear = window.innerHeight - ui.sheetHeight('lobby') - 16;
+    return Math.max(0, Math.round(window.innerHeight - clear / 0.7));
   }
 
   private room(): RoomState {
@@ -384,13 +389,10 @@ export class Game {
   }
 }
 
-// Leaves the room and goes back to the start screen. Playroom can only join
-// one room per page load, so this reloads the page.
+// Leaves the lobby and goes back to the start screen. Playroom can only join
+// one room per page load, so this reloads the page; closing the connection
+// that way is also what tells the others that this player has gone.
 function leave() {
   history.replaceState(null, '', location.pathname + location.search); // drop Playroom's #r= so we don't rejoin
-  const reload = () => location.reload();
-  setTimeout(reload, 800); // in case leaving never answers
-  Promise.resolve()
-    .then(() => myPlayer().leaveRoom())
-    .then(reload, reload);
+  location.reload();
 }

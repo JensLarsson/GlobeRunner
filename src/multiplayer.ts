@@ -33,8 +33,9 @@ const RESYNC_MS = 1000;
 // How fast the clock offset estimate may grow (ms per ms) when latency rises.
 const OFFSET_CREEP = 0.01;
 
-// Player state key for the profile.
-const PROFILE = 'profile';
+// Player state key for the profile. (Not "profile": Playroom keeps its own
+// lobby profile under that name.)
+const PROFILE = 'runner';
 
 const NAMES = ['Mo', 'Lina', 'Theo', 'Ada', 'Kai', 'Noor', 'Juno', 'Sam', 'Ravi', 'Elsa', 'Otto', 'Mika'];
 
